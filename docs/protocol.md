@@ -111,9 +111,8 @@ delivery service issues.
 ## 2. Authorize in the browser
 
 Open `GET https://www.amazon.com/ap/signin` (`https://www.amazon.co.jp/ap/signin`
-or `https://www.amazon.fr/ap/signin` for the `jp` and `fr` regions; see
-"Regions" below) with OpenID 2.0 and OAuth-extension
-parameters. Important observed constants include:
+for `jp`, `https://www.amazon.fr/ap/signin` for `fr`; see "Regions" below) with
+OpenID 2.0 and OAuth-extension parameters. Important observed constants include:
 
 - association handle `amzn_mazama_desktop_us` (`amzn_mazama_desktop_jp` for
   `jp`, `amzn_mazama_desktop_fr` for `fr`);

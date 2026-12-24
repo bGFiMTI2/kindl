@@ -122,7 +122,11 @@ Choose the region of the Amazon site where you created the account:
 
 ```powershell
 uv run kindl user add personal-jp --region jp
+uv run kindl user add personal-fr --region fr --language fr_FR
 ```
+
+`--language` defaults to `en_US` and only sets the `language` parameter of the
+sign-in page URL.
 
 The region is saved with the account, so `book`, `secrets`, and `user clone`
 use it automatically, and `user list` shows it. Accounts added before regions

@@ -14,7 +14,7 @@ workflows:
       Device identity and PKCE values are generated locally. The interactive
       browser operation is user-driven; its authorization code and the retained
       verifier become workflow inputs for the API exchange steps. The sign-in
-      page and exchangeCode use the servers of the account's region (us or jp);
+      page and exchangeCode use the servers of the account's region (us, jp, or fr);
       registerDevice uses the FIRS host shared by every region.
     inputs:
       type: object

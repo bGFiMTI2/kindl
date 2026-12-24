@@ -36,6 +36,8 @@ paths:
           description: us region (default)
         - url: https://www.amazon.co.jp
           description: jp region
+        - url: https://www.amazon.fr
+          description: fr region
       security: []
       parameters:
         - $ref: '#/components/parameters/OpenIdClientId'
@@ -58,13 +60,13 @@ paths:
         - name: openid.return_to
           in: query
           required: true
-          description: Root of the sign-in site, e.g. https://www.amazon.co.jp/ for jp
+          description: Root of the sign-in site, e.g. https://www.amazon.co.jp/ for jp or https://www.amazon.fr/ for fr
           schema: {type: string, format: uri}
         - name: openid.assoc_handle
           in: query
           required: true
-          description: amzn_mazama_desktop_us on www.amazon.com, amzn_mazama_desktop_jp on www.amazon.co.jp
-          schema: {type: string, enum: [amzn_mazama_desktop_us, amzn_mazama_desktop_jp]}
+          description: amzn_mazama_desktop_us on www.amazon.com, amzn_mazama_desktop_jp on www.amazon.co.jp, amzn_mazama_desktop_fr on www.amazon.fr
+          schema: {type: string, enum: [amzn_mazama_desktop_us, amzn_mazama_desktop_jp, amzn_mazama_desktop_fr]}
         - name: pageId
           in: query
           required: true
@@ -98,12 +100,14 @@ paths:
           description: us region (default)
         - url: https://api.amazon.co.jp
           description: jp region
+        - url: https://api.amazon.fr
+          description: fr region
       security: []
       parameters:
         - name: x-amzn-identity-auth-domain
           in: header
           required: true
-          schema: {type: string, enum: [api.amazon.com, api.amazon.co.jp]}
+          schema: {type: string, enum: [api.amazon.com, api.amazon.co.jp, api.amazon.fr]}
       requestBody:
         required: true
         content:
