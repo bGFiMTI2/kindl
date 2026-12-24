@@ -61,6 +61,15 @@ REGIONS: dict[str, Region] = {
         identity_host="api.amazon.co.jp",
         cookie_domain=".amazon.co.jp",
     ),
+    "fr": Region(
+        code="fr",
+        site="amazon.fr",
+        signin_url="https://www.amazon.fr/ap/signin",
+        return_to="https://www.amazon.fr/",
+        assoc_handle="amzn_mazama_desktop_fr",
+        identity_host="api.amazon.fr",
+        cookie_domain=".amazon.fr",
+    ),
 }
 #: Accounts saved before regions existed were all registered on amazon.com.
 DEFAULT_REGION = "us"

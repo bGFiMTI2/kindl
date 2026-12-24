@@ -59,7 +59,7 @@ def test_get_region_defaults_to_us_and_rejects_unknown_codes():
     assert get_region() is REGIONS["us"]
     assert get_region("") is REGIONS["us"]
     assert get_region(" JP ") is REGIONS["jp"]
-    with pytest.raises(ValueError, match="expected one of: jp, us"):
+    with pytest.raises(ValueError, match="expected one of: fr, jp, us"):
         get_region("uk")
 
 
@@ -106,6 +106,21 @@ def test_jp_login_url_changes_only_site_handle_and_return_url():
     assert jp_params["openid.ns.oa2"] == ["http://www.amazon.com/ap/ext/oauth/2"]
 
 
+def test_fr_login_url_changes_only_site_handle_and_return_url():
+    serial, challenge = "A" * 32, "C" * 43
+    us = urlsplit(AmazonDeviceClient.login_url(serial, challenge))
+    fr = urlsplit(AmazonDeviceClient.login_url(serial, challenge, region="fr"))
+    us_params, fr_params = parse_qs(us.query), parse_qs(fr.query)
+
+    assert (fr.scheme, fr.netloc, fr.path) == ("https", "www.amazon.fr", "/ap/signin")
+    assert fr_params.pop("openid.assoc_handle") == ["amzn_mazama_desktop_fr"]
+    assert fr_params.pop("openid.return_to") == ["https://www.amazon.fr/"]
+    del us_params["openid.assoc_handle"], us_params["openid.return_to"]
+    # Everything else, including the OAuth namespace and page ID, is shared.
+    assert fr_params == us_params
+    assert fr_params["openid.ns.oa2"] == ["http://www.amazon.com/ap/ext/oauth/2"]
+
+
 def test_jp_map_registration_uses_jp_identity_service():
     requests: list[httpx.Request] = []
 
@@ -138,6 +153,41 @@ def test_jp_map_registration_uses_jp_identity_service():
     assert json.loads(requests[0].content)["source_token"] == "SYNTH_CODE"
     assert json.loads(requests[1].content)["cookies"]["domain"] == ".amazon.co.jp"
     assert creds.region == "jp"
+    assert creds.adp_token == "synth-adp"
+
+
+def test_fr_map_registration_uses_fr_identity_service():
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.path == "/auth/token":
+            return httpx.Response(200, json={"access_token": "synth-access"})
+        if request.url.path == "/auth/register":
+            return map_registration_response()
+        return httpx.Response(500)
+
+    client = mocked_client(handler, region="fr")
+    try:
+        creds = client.register(
+            "https://www.amazon.fr/?openid.oa2.authorization_code=SYNTH_CODE",
+            "synth-verifier",
+            "1" * 32,
+            "2" * 8,
+        )
+    finally:
+        client.close()
+
+    assert [str(request.url) for request in requests] == [
+        "https://api.amazon.fr/auth/token",
+        "https://api.amazon.fr/auth/register",
+    ]
+    assert {request.headers["x-amzn-identity-auth-domain"] for request in requests} == {
+        "api.amazon.fr"
+    }
+    assert json.loads(requests[0].content)["source_token"] == "SYNTH_CODE"
+    assert json.loads(requests[1].content)["cookies"]["domain"] == ".amazon.fr"
+    assert creds.region == "fr"
     assert creds.adp_token == "synth-adp"
 
 
