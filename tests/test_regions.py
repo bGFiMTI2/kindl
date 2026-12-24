@@ -54,12 +54,39 @@ def map_registration_response() -> httpx.Response:
     )
 
 
+# Literal expectations for every non-default region. They are deliberately not
+# derived from REGIONS, so that a wrong value there fails these tests.
+EXPECTED = {
+    "jp": {
+        "site": "amazon.co.jp",
+        "signin_host": "www.amazon.co.jp",
+        "assoc_handle": "amzn_mazama_desktop_jp",
+        "return_to": "https://www.amazon.co.jp/",
+        "identity_host": "api.amazon.co.jp",
+        "cookie_domain": ".amazon.co.jp",
+    },
+    "fr": {
+        "site": "amazon.fr",
+        "signin_host": "www.amazon.fr",
+        "assoc_handle": "amzn_mazama_desktop_fr",
+        "return_to": "https://www.amazon.fr/",
+        "identity_host": "api.amazon.fr",
+        "cookie_domain": ".amazon.fr",
+    },
+}
+non_default_regions = pytest.mark.parametrize("code", list(EXPECTED))
+
+
+def test_expected_table_covers_every_non_default_region():
+    assert set(EXPECTED) == set(REGIONS) - {DEFAULT_REGION}
+
+
 def test_get_region_defaults_to_us_and_rejects_unknown_codes():
     assert DEFAULT_REGION == "us"
     assert get_region() is REGIONS["us"]
     assert get_region("") is REGIONS["us"]
     assert get_region(" JP ") is REGIONS["jp"]
-    with pytest.raises(ValueError, match="expected one of: jp, us"):
+    with pytest.raises(ValueError, match="expected one of: fr, jp, us"):
         get_region("uk")
 
 
@@ -91,22 +118,26 @@ def test_us_login_url_is_unchanged():
     assert AmazonDeviceClient.login_url(serial, challenge, region="us") == expected
 
 
-def test_jp_login_url_changes_only_site_handle_and_return_url():
+@non_default_regions
+def test_login_url_changes_only_site_handle_and_return_url(code):
+    expected = EXPECTED[code]
     serial, challenge = "A" * 32, "C" * 43
     us = urlsplit(AmazonDeviceClient.login_url(serial, challenge))
-    jp = urlsplit(AmazonDeviceClient.login_url(serial, challenge, region="jp"))
-    us_params, jp_params = parse_qs(us.query), parse_qs(jp.query)
+    url = urlsplit(AmazonDeviceClient.login_url(serial, challenge, region=code))
+    us_params, params = parse_qs(us.query), parse_qs(url.query)
 
-    assert (jp.scheme, jp.netloc, jp.path) == ("https", "www.amazon.co.jp", "/ap/signin")
-    assert jp_params.pop("openid.assoc_handle") == ["amzn_mazama_desktop_jp"]
-    assert jp_params.pop("openid.return_to") == ["https://www.amazon.co.jp/"]
+    assert (url.scheme, url.netloc, url.path) == ("https", expected["signin_host"], "/ap/signin")
+    assert params.pop("openid.assoc_handle") == [expected["assoc_handle"]]
+    assert params.pop("openid.return_to") == [expected["return_to"]]
     del us_params["openid.assoc_handle"], us_params["openid.return_to"]
     # Everything else, including the OAuth namespace and page ID, is shared.
-    assert jp_params == us_params
-    assert jp_params["openid.ns.oa2"] == ["http://www.amazon.com/ap/ext/oauth/2"]
+    assert params == us_params
+    assert params["openid.ns.oa2"] == ["http://www.amazon.com/ap/ext/oauth/2"]
 
 
-def test_jp_map_registration_uses_jp_identity_service():
+@non_default_regions
+def test_map_registration_uses_regional_identity_service(code):
+    expected = EXPECTED[code]
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -117,10 +148,10 @@ def test_jp_map_registration_uses_jp_identity_service():
             return map_registration_response()
         return httpx.Response(500)
 
-    client = mocked_client(handler, region="jp")
+    client = mocked_client(handler, region=code)
     try:
         creds = client.register(
-            "https://www.amazon.co.jp/?openid.oa2.authorization_code=SYNTH_CODE",
+            f"{expected['return_to']}?openid.oa2.authorization_code=SYNTH_CODE",
             "synth-verifier",
             "1" * 32,
             "2" * 8,
@@ -129,19 +160,21 @@ def test_jp_map_registration_uses_jp_identity_service():
         client.close()
 
     assert [str(request.url) for request in requests] == [
-        "https://api.amazon.co.jp/auth/token",
-        "https://api.amazon.co.jp/auth/register",
+        f"https://{expected['identity_host']}/auth/token",
+        f"https://{expected['identity_host']}/auth/register",
     ]
     assert {request.headers["x-amzn-identity-auth-domain"] for request in requests} == {
-        "api.amazon.co.jp"
+        expected["identity_host"]
     }
     assert json.loads(requests[0].content)["source_token"] == "SYNTH_CODE"
-    assert json.loads(requests[1].content)["cookies"]["domain"] == ".amazon.co.jp"
-    assert creds.region == "jp"
+    assert json.loads(requests[1].content)["cookies"]["domain"] == expected["cookie_domain"]
+    assert creds.region == code
     assert creds.adp_token == "synth-adp"
 
 
-def test_jp_legacy_registration_uses_jp_token_and_global_firs(monkeypatch):
+@non_default_regions
+def test_legacy_registration_uses_regional_token_and_global_firs(monkeypatch, code):
+    expected = EXPECTED[code]
     monkeypatch.setenv("KINDL_REG", "legacy")
     urls: list[str] = []
 
@@ -155,10 +188,10 @@ def test_jp_legacy_registration_uses_jp_token_and_global_firs(monkeypatch):
             b"<adp_token>synth-adp</adp_token></response>",
         )
 
-    client = mocked_client(handler, region="jp")
+    client = mocked_client(handler, region=code)
     try:
         creds = client.register(
-            "https://www.amazon.co.jp/?openid.oa2.authorization_code=SYNTH_CODE",
+            f"{expected['return_to']}?openid.oa2.authorization_code=SYNTH_CODE",
             "synth-verifier",
             "1" * 32,
             "2" * 8,
@@ -167,10 +200,10 @@ def test_jp_legacy_registration_uses_jp_token_and_global_firs(monkeypatch):
         client.close()
 
     assert urls == [
-        "https://api.amazon.co.jp/auth/token",
+        f"https://{expected['identity_host']}/auth/token",
         "https://firs-ta-g7g.amazon.com/FirsProxy/registerDeviceWithToken",
     ]
-    assert creds.region == "jp"
+    assert creds.region == code
 
 
 def test_us_registration_records_us_region():
@@ -194,7 +227,9 @@ def test_us_registration_records_us_region():
     assert creds.region == "us"
 
 
-def test_jp_refresh_bearer_and_register_persona_use_jp_identity_service():
+@non_default_regions
+def test_refresh_bearer_and_register_persona_use_regional_identity_service(code):
+    expected = EXPECTED[code]
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -203,7 +238,7 @@ def test_jp_refresh_bearer_and_register_persona_use_jp_identity_service():
             return httpx.Response(200, json={"access_token": "synth-access"})
         return map_registration_response()
 
-    client = mocked_client(handler, region="jp")
+    client = mocked_client(handler, region=code)
     try:
         access_token = client.refresh_bearer("synth-refresh")
         creds = client.register_persona(access_token, "C" * 32, "D" * 8)
@@ -211,13 +246,13 @@ def test_jp_refresh_bearer_and_register_persona_use_jp_identity_service():
         client.close()
 
     assert [str(request.url) for request in requests] == [
-        "https://api.amazon.co.jp/auth/token",
-        "https://api.amazon.co.jp/auth/register",
+        f"https://{expected['identity_host']}/auth/token",
+        f"https://{expected['identity_host']}/auth/register",
     ]
     assert {request.headers["x-amzn-identity-auth-domain"] for request in requests} == {
-        "api.amazon.co.jp"
+        expected["identity_host"]
     }
-    assert creds.region == "jp"
+    assert creds.region == code
 
 
 def test_client_region_follows_credentials_unless_overridden():
@@ -228,7 +263,8 @@ def test_client_region_follows_credentials_unless_overridden():
         AmazonDeviceClient(credentials("uk"))
 
 
-def test_jp_accounts_use_the_shared_device_services():
+@non_default_regions
+def test_regional_accounts_use_the_shared_device_services(code):
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     pem = key.private_bytes(
         serialization.Encoding.PEM,
@@ -249,7 +285,7 @@ def test_jp_accounts_use_the_shared_device_services():
             )
         return httpx.Response(200, json={"resources": []})
 
-    client = mocked_client(handler, credentials=credentials("jp", pem))
+    client = mocked_client(handler, credentials=credentials(code, pem))
     try:
         client.library(limit=1)
         client.refresh_device_credentials()
@@ -294,10 +330,14 @@ def test_configs_without_region_load_as_us_and_region_round_trips(tmp_path):
     assert AccountStore.load(config).get("jp-account").credentials.region == "jp"
 
 
-@pytest.mark.parametrize(("flag", "expected"), [("jp", "jp"), ("JP", "jp")])
+@pytest.mark.parametrize(
+    ("flag", "expected"), [("jp", "jp"), ("JP", "jp"), ("fr", "fr"), ("FR", "fr")]
+)
 def test_user_add_region_flag_reaches_sign_in_and_registration(
     monkeypatch, tmp_path, flag, expected
 ):
+    site = EXPECTED[expected]["site"]
+    return_to = EXPECTED[expected]["return_to"]
     config = tmp_path / "config.json"
     calls: dict[str, object] = {}
 
@@ -308,7 +348,7 @@ def test_user_add_region_flag_reaches_sign_in_and_registration(
         @staticmethod
         def login_url(serial, challenge, *, language, region):
             calls["login_region"] = region
-            return "https://www.amazon.co.jp/ap/signin?openid.mode=checkid_setup"
+            return f"{return_to}ap/signin?openid.mode=checkid_setup"
 
         def __enter__(self):
             return self
@@ -322,14 +362,23 @@ def test_user_add_region_flag_reaches_sign_in_and_registration(
     monkeypatch.setattr(cli_module, "AmazonDeviceClient", FakeClient)
     result = CliRunner().invoke(
         cli,
-        ["--config", str(config), "user", "add", "personal-jp", "--region", flag, "--no-browser"],
-        input="https://www.amazon.co.jp/?openid.oa2.authorization_code=code\n",
+        [
+            "--config",
+            str(config),
+            "user",
+            "add",
+            f"personal-{expected}",
+            "--region",
+            flag,
+            "--no-browser",
+        ],
+        input=f"{return_to}?openid.oa2.authorization_code=code\n",
     )
 
     assert result.exit_code == 0, result.output
     assert calls == {"login_region": expected, "client_region": expected}
-    assert "copy the complete amazon.co.jp URL" in result.output
-    assert AccountStore.load(config).get("personal-jp").credentials.region == "jp"
+    assert f"copy the complete {site} URL" in result.output
+    assert AccountStore.load(config).get(f"personal-{expected}").credentials.region == expected
 
 
 def test_user_add_rejects_unknown_region(tmp_path):

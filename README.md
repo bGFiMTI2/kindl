@@ -95,10 +95,11 @@ uv run kindl book package "kindl_downloads\EXISTING_BOOK_DIRECTORY"
 ## Device identity
 
 `user add` opens Amazon in your browser. After sign-in, copy the complete final
-`amazon.com/?openid...` URL (`amazon.co.jp/?openid...` with `--region jp`) from
-the address bar into the prompt. `kindl` never receives or stores your Amazon
-password. Device credentials are persistent, so normal later runs do not
-require another browser login.
+`amazon.com/?openid...` URL (`amazon.co.jp/?openid...` with `--region jp`,
+`amazon.fr/?openid...` with `--region fr`) from the address bar into the
+prompt. `kindl` never receives or stores your Amazon password. Device
+credentials are persistent, so normal later runs do not require another browser
+login.
 
 To use another browser without opening the default browser automatically:
 
@@ -117,10 +118,15 @@ Choose the region of the Amazon site where you created the account:
 
 - `us` (default): amazon.com
 - `jp`: amazon.co.jp
+- `fr`: amazon.fr
 
 ```powershell
 uv run kindl user add personal-jp --region jp
+uv run kindl user add personal-fr --region fr --language fr_FR
 ```
+
+`--language` defaults to `en_US` and only sets the `language` parameter of the
+sign-in page URL.
 
 The region is saved with the account, so `book`, `secrets`, and `user clone`
 use it automatically, and `user list` shows it. Accounts added before regions
